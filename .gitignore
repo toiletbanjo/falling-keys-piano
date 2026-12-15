@@ -1,2 +1,5 @@
 node_modules/
 .DS_Store
+server/.venv/
+server/songs/
+__pycache__/

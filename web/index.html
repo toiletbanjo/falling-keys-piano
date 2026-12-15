@@ -52,7 +52,10 @@ label.file input{position:absolute;opacity:0;width:1px;height:1px}
 .radios input{accent-color:var(--rh);width:18px;height:18px}
 #prog{height:8px;background:var(--panel);border-radius:8px;overflow:hidden;margin:8px 0;display:none}
 #prog i{display:block;height:100%;width:0;background:var(--rh)}
-#status{font-size:14px;color:var(--acc);min-height:20px}
+#status,#srvStatus{font-size:14px;color:var(--acc);min-height:20px}
+#srvProg{height:8px;background:var(--panel);border-radius:8px;overflow:hidden;margin:8px 0;display:none}
+#srvProg i{display:block;height:100%;width:0;background:var(--lh);transition:width .4s}
+#part{max-width:44vw}
 details{margin-top:14px;color:var(--dim)}
 summary{cursor:pointer;color:var(--ink);font-weight:600}
 .close{position:absolute;right:12px;top:12px}
@@ -65,6 +68,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
 <div id="app">
   <header>
     <h1 id="title">Falling Keys Piano<small id="meta">Loading…</small></h1>
+    <select id="part" aria-label="Which part to show" hidden></select>
     <div class="seg" id="levels" role="group" aria-label="Difficulty">
       <button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">Full</button>
     </div>
@@ -100,7 +104,17 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
   <div class="in">
     <button class="close" id="closeSheet">Close</button>
     <h2 id="sheetH">Songs</h2>
-    <p>Pick something to practice. Everything runs on your phone; nothing is uploaded anywhere.</p>
+    <p id="privacy">Pick something to practice. Everything runs on your phone; nothing is uploaded anywhere.</p>
+
+    <section id="srv" hidden>
+      <h3>Split a Full Song</h3>
+      <p>Your laptop splits the song into vocals, piano, guitar, bass and other parts, writes down the notes in each, and builds an arrangement. Play the song out loud and record it with Voice Memos, or screen-record a video, then choose the recording here. A four-minute song takes a few minutes.</p>
+      <label class="file">Choose a song recording<input type="file" id="srvIn" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf,.mp4,.mov"></label>
+      <div id="srvProg"><i></i></div>
+      <div id="srvStatus" aria-live="polite"></div>
+      <h3>Songs on the Laptop</h3>
+      <div class="list" id="srvList"><p>Songs you split are kept on the laptop too.</p></div>
+    </section>
 
     <h3>Try a Demo</h3>
     <div class="list" id="demos"></div>
@@ -150,7 +164,7 @@ const COL = { R: '#ff7a6b', L: '#3cc4b4', ok: '#7ee081', bad: '#ff4d6d', acc: '#
 const VIEW = 3.2; // song seconds visible above the line
 
 const st = {
-  song: null, name: '', level: 'easy', notes: [], mine: [], t: -2, dur: 10, playing: false, speed: 1,
+  song: null, name: '', level: 'easy', part: 'arr', notes: [], mine: [], t: -2, dur: 10, playing: false, speed: 1,
   mode: 'wait', hands: 'both', loopA: null, loopB: null, names: true, chords: true, muteMine: false,
   playIdx: 0, waitIdx: 0, waiting: null, hits: 0, misses: 0,
   held: new Map(), lastPress: new Map(), flash: new Map(), voices: new Map(), lo: 48, hi: 84, drag: null
@@ -270,7 +284,8 @@ function lib() { try { return JSON.parse(localStorage.getItem('pf-lib') || '[]')
 function saveLib(l) { try { localStorage.setItem('pf-lib', JSON.stringify(l)); return true; } catch (e) { return false; } }
 function slim(song) {
   const r = n => ({ p: n.p, s: +n.s.toFixed(3), d: +n.d.toFixed(3), v: +(n.v || .7).toFixed(2), h: n.h || undefined });
-  return { ...song, notes: song.notes.map(r), melodyNotes: song.melodyNotes ? song.melodyNotes.map(r) : undefined };
+  const parts = song.parts ? Object.fromEntries(Object.entries(song.parts).map(([k, v]) => [k, v.map(r)])) : undefined;
+  return { ...song, notes: song.notes.map(r), melodyNotes: song.melodyNotes ? song.melodyNotes.map(r) : undefined, parts };
 }
 function keepSong(name, song) {
   const l = lib().filter(x => x.name !== name);
@@ -333,16 +348,100 @@ async function transcribe(file, kind) {
   return song;
 }
 
+// ---------- the laptop server (splits a song into parts) ----------
+let server = false;
+async function checkServer() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  try {
+    const r = await fetch('api/health', { cache: 'no-store' });
+    const j = r.ok ? await r.json() : null;
+    server = !!(j && j.app === 'falling-keys-piano');
+  } catch (e) { server = false; }
+  $('#srv').hidden = !server;
+  if (server) { $('#privacy').textContent = 'Pick something to practice. Songs you split go to your laptop and stay there; nothing goes to the internet.'; renderServerList(); }
+}
+function srvStatus(msg, p) {
+  $('#srvStatus').textContent = msg;
+  $('#srvProg').style.display = p == null ? 'none' : 'block';
+  if (p != null) $('#srvProg i').style.width = Math.round(p * 100) + '%';
+}
+async function renderServerList() {
+  if (!server) return;
+  const box = $('#srvList');
+  try {
+    const l = await (await fetch('api/songs', { cache: 'no-store' })).json();
+    if (!l.length) { box.innerHTML = '<p>Songs you split are kept on the laptop too.</p>'; return; }
+    box.innerHTML = '';
+    for (const x of l) {
+      const row = document.createElement('div'); row.className = 'item';
+      const a = document.createElement('button'); a.dataset.open = x.id;
+      a.textContent = x.name + (x.duration ? ` (${Math.floor(x.duration / 60)}:${String(Math.round(x.duration % 60)).padStart(2, '0')})` : '');
+      const del = document.createElement('button'); del.dataset.del = x.id; del.textContent = 'Remove'; del.setAttribute('aria-label', 'Remove ' + x.name + ' from the laptop');
+      row.append(a, del); box.append(row);
+    }
+  } catch (e) { box.innerHTML = '<p>Could not reach the laptop.</p>'; }
+}
+// 16-bit PCM WAV, so the server needs no audio decoders.
+function wavBytes(buf) {
+  const ch = buf.numberOfChannels, n = buf.length, sr = buf.sampleRate;
+  const out = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) out.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true); out.setUint32(24, sr, true);
+  out.setUint32(28, sr * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * ch * 2, true);
+  const data = Array.from({ length: ch }, (_, c) => buf.getChannelData(c));
+  let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const x = Math.max(-1, Math.min(1, data[c][i])); out.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true); o += 2; }
+  return out.buffer;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function splitOnServer(file, name) {
+  srvStatus('Reading your recording…', 0.01);
+  const ab = await file.arrayBuffer();
+  const ac = audio();
+  const buf = await new Promise((res, rej) => { const pr = ac.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); })
+    .catch(() => { throw new Error('This phone could not read that file. Try a voice memo or a screen recording.'); });
+  const maxS = 12 * 60, secs = Math.min(buf.duration, maxS), ch = Math.min(2, buf.numberOfChannels);
+  const off = new OfflineAudioContext(ch, Math.ceil(secs * 44100), 44100);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start(0);
+  const wav = wavBytes(await off.startRendering());
+  srvStatus('Sending it to the laptop…', 0.02);
+  const r = await fetch('api/jobs?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav });
+  if (!r.ok) { let m = 'The laptop turned that recording down.'; try { m = (await r.json()).detail || m; } catch (e) {} throw new Error(m); }
+  const { id } = await r.json();
+  let fails = 0;
+  for (;;) {
+    await sleep(1500);
+    let j;
+    try { const q = await fetch('api/jobs/' + id, { cache: 'no-store' }); if (q.status === 404) throw new Error('The laptop lost that song. Was the server restarted?'); j = await q.json(); fails = 0; }
+    catch (e) { if (e.message.startsWith('The laptop lost')) throw e; if (++fails > 20) throw new Error('Lost touch with the laptop. Is it still on and on the same Wi-Fi?'); continue; }
+    if (j.state === 'error') throw new Error(j.message);
+    srvStatus(`${j.message || 'Working'}… ${Math.round(100 * (j.progress || 0))}%`, 0.03 + 0.97 * (j.progress || 0));
+    if (j.state === 'done') {
+      const song = Core.prepareStems(j.result);
+      const ps = Object.keys(song.parts).map(k => Core.PART_NAMES[k].toLowerCase());
+      if (!ps.length) throw new Error('The laptop could not hear clear notes in that recording.');
+      srvStatus(`Done. Found ${ps.join(', ')} in ${song.key.name}. Pick a part at the top.`, null);
+      return song;
+    }
+  }
+}
+
 // ---------- loading and arranging ----------
 function load(song, name) {
-  st.song = song; st.name = name;
+  st.song = song; st.name = name; st.part = 'arr';
+  const sel = $('#part'), ps = song.parts ? Core.PART_ORDER.filter(k => song.parts[k] && song.parts[k].length) : [];
+  sel.hidden = !ps.length;
+  sel.innerHTML = ps.length ? '<option value="arr">Arrangement</option>' + ps.map(k => `<option value="${k}">${Core.PART_NAMES[k]}</option>`).join('') : '';
+  sel.value = 'arr';
   build(-2);
   st.playing = false; setPlayIcon();
   $('#title').firstChild.textContent = name;
 }
 function build(t) {
   const s = st.song; if (!s) return;
-  st.notes = Core.arrange(s, st.level).map((n, i) => ({ ...n, i, hit: false }));
+  const one = st.part !== 'arr' && s.parts && s.parts[st.part];
+  st.notes = (one ? Core.arrangePart(s, st.part, st.level) : Core.arrange(s, st.level)).map((n, i) => ({ ...n, i, hit: false }));
   st.dur = st.notes.length ? Math.max(...st.notes.map(n => n.s + n.d)) : 1;
   let lo = Math.min(...st.notes.map(n => n.p)), hi = Math.max(...st.notes.map(n => n.p));
   lo = Math.floor(lo / 12) * 12; hi = Math.ceil((hi + 1) / 12) * 12 - 1;
@@ -351,7 +450,8 @@ function build(t) {
   setMine();
   $('#scrub').max = st.dur.toFixed(2);
   const k = s.key ? s.key.name : '';
-  $('#meta').textContent = [k, s.beat ? s.beat.bpm + ' bpm' : '', { easy: 'Melody only', medium: 'Melody and bass', full: 'Full' }[st.level]].filter(Boolean).join(' · ');
+  const lvl = one ? (Core.PART_NAMES[st.part] + ' part, ' + st.level) : { easy: 'Melody only', medium: 'Melody and bass', full: 'Full' }[st.level];
+  $('#meta').textContent = [k, s.beat ? s.beat.bpm + ' bpm' : '', lvl].filter(Boolean).join(' · ');
   layout();
   seek(t == null ? st.t : Math.min(t, st.dur));
 }
@@ -589,6 +689,28 @@ function init() {
   $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
   $('#demos').onclick = e => { const b = e.target.closest('[data-demo]'); if (!b) return; const d = DEMOS[+b.dataset.demo]; load(demoSong(d), d.name); closeSheet(); };
   for (const [id, k] of [['#optNames', 'names'], ['#optChords', 'chords'], ['#optMine', 'muteMine']]) { $(id).checked = st[k]; $(id).onchange = e => { st[k] = e.target.checked; savePrefs(); }; }
+  $('#part').onchange = e => { st.part = e.target.value; build(); };
+  $('#srvIn').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    e.target.value = '';
+    const nm = f.name.replace(/\.[^.]+$/, '') || 'My song';
+    try {
+      const song = await splitOnServer(f, nm);
+      load(song, nm); keepSong(nm, song); renderServerList();
+      setTimeout(closeSheet, 900);
+    } catch (err) { srvStatus(err.message || 'Something went wrong splitting that song.', null); }
+  };
+  $('#srvList').onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.del) { await fetch('api/songs/' + b.dataset.del, { method: 'DELETE' }).catch(() => {}); renderServerList(); return; }
+    if (!b.dataset.open) return;
+    try {
+      const r = await fetch('api/songs/' + b.dataset.open); if (!r.ok) throw new Error('The laptop could not find that song.');
+      const res = await r.json(); const song = Core.prepareStems(res);
+      load(song, res.name); closeSheet();
+    } catch (err) { srvStatus(err.message, null); }
+  };
+  checkServer();
   $('#midiIn').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     try { const song = midiSong(await f.arrayBuffer()); const nm = f.name.replace(/\.(mid|midi)$/i, ''); load(song, nm); keepSong(nm, song); closeSheet(); }

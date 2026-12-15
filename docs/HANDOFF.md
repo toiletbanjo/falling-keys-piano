@@ -10,7 +10,15 @@
 
 His main goal, in his words: "I need to be able to just play a song up to the speaker or share a youtube video and an arrangement to pop out." He also wants to see each instrument and the vocal on its own, and arrangements at several levels. He said "Build it" to a song-splitting server that runs on his Windows laptop.
 
-## Plan for the Song-Splitting Server
+## Song-Splitting Server: Built (Dec 15, 2026)
+
+Steps 1 to 7 below are built: `server/` (see the README for setup), `Core.prepareStems` and `Core.arrangePart` in `web/core.js`, and the part picker plus Split a Full Song section in the player. The section only appears when the page is opened from the server.
+
+Tested in a Linux sandbox: Basic Pitch (ONNX) on real audio, the Demucs code path with a random-weight `htdemucs_6s`-shaped model (the real weights host was blocked there), and the whole upload, progress, part picker and saved-songs flow in a phone-sized browser. Not yet run with the real Demucs weights or on Aidan's Windows laptop.
+
+Next ideas: Pop2Piano for a piano-cover style Full level, using the real bass part for the left hand in Full, and HTTPS so the phone can record live.
+
+## Original Plan for the Song-Splitting Server
 
 1. `server/`: a small Python app (FastAPI + uvicorn) that also serves `web/`, so his phone can open it from the laptop on the same Wi-Fi.
 2. The browser decodes the recording (voice memos are .m4a) and uploads 16-bit WAV, so the server needs no ffmpeg.
