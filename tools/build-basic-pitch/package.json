@@ -1,0 +1,9 @@
+{
+  "name": "build-basic-pitch",
+  "private": true,
+  "scripts": {
+    "build": "esbuild entry.js --bundle --minify --format=iife --global-name=BP --platform=browser --outfile=../../web/bp.js && esbuild midi-entry.js --bundle --minify --format=iife --global-name=TM --platform=browser --outfile=../../web/midi.js && node pack-weights.js"
+  },
+  "dependencies": { "@spotify/basic-pitch": "1.0.1", "@tonejs/midi": "^2.0.28" },
+  "devDependencies": { "esbuild": "^0.24.0" }
+}
