@@ -1,0 +1,19 @@
+# Install with install.bat (Windows) or:
+#   pip install -r requirements.txt
+#   pip install --no-deps basic-pitch==0.4.0
+# basic-pitch goes in without its dependencies because it pins an old TensorFlow;
+# we use its ONNX model through onnxruntime instead.
+torch>=2.1
+demucs>=4.0.1
+numpy
+soundfile
+fastapi
+uvicorn
+onnxruntime
+librosa>=0.10
+scipy
+pretty_midi
+resampy<0.4.3
+mir_eval
+scikit-learn
+typing-extensions
