@@ -14,6 +14,11 @@ A falling-notes piano tutor for the phone. Notes fall onto an on-screen keyboard
 
 ## Run It
 
+**On your phone:** the app is published to GitHub Pages from `web/` whenever `main` changes (`.github/workflows/pages.yml`). Open the Pages link in Safari, then Share > Add to Home Screen. The microphone Record button works there.
+
+One-time setup: Settings > Pages > Source: GitHub Actions. A private repo needs GitHub Pro for Pages (free with the GitHub Student Developer Pack); the published site itself is public to anyone with the link.
+
+
 Serve the `web` folder with any static server, for example `npx serve web`, and open it. On an iPhone, open it in Safari and use Share > Add to Home Screen.
 
 ## Layout
