@@ -129,7 +129,6 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
     </div>
     <div class="big">
       <button class="rec" id="recBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>Record<small>Listens, then writes the notes</small></button>
-      <label class="rec" id="recCam" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>Record<small>Opens the camera; only the sound is used</small><input type="file" id="camIn" capture="environment"></label>
       <label id="upBtn"><svg viewBox="0 0 24 24"><path d="M11 16V7.8L8 10.8 6.6 9.4 12 4l5.4 5.4-1.4 1.4-3-3V16zM5 18h14v2H5z"/></svg>Upload<small>A voice memo, song or video</small><input type="file" id="audioIn" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf,.mp4,.mov"></label>
     </div>
     <div id="recBox" aria-live="polite">
@@ -462,11 +461,7 @@ async function transcribe(input, kind) {
 }
 
 // ---------- recording from the microphone ----------
-let rec = null;
-function inFrame() { try { return window.self !== window.top; } catch (e) { return true; } }
-// Inside the Claude app the page may not open the microphone, so Record opens the camera instead.
-const micOK = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext && !inFrame());
-const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let rec = null, blockedOnce = false;
 function kindNow() { return document.querySelector('input[name=kind]:checked').value; }
 function recUI(on) {
   $('#recBox').style.display = on ? 'flex' : 'none';
@@ -478,12 +473,15 @@ async function startRec() {
   status('', null);
   let stream;
   try {
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) throw new Error('no mic');
     try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {}
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   } catch (e) {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e2) {}
-    $('#recBtn').hidden = true; $('#recCam').hidden = false;
-    status('The microphone is off for this page. Tap Record again to use the camera instead; only its sound is used.', null);
+    status(e && e.name === 'NotAllowedError' && !blockedOnce
+      ? 'The microphone was blocked. Allow it for this page and tap Record again. Inside the Claude app pages may not use the microphone: record a Voice Memo and tap Upload instead.'
+      : 'This view can\'t use the microphone. Record a Voice Memo, then tap Upload and pick it.', null);
+    blockedOnce = true;
     return;
   }
   if (keepAlive) keepAlive.pause();
@@ -784,25 +782,9 @@ function init() {
   for (const el of document.querySelectorAll('.sheet')) el.onclick = e => { if (e.target === el || e.target.closest('[data-close]')) closeSheets(); };
   addEventListener('click', () => { const ov = $('#startOv'); if (ov) ov.remove(); }, { capture: true });
   $('#testSnd').onclick = () => { unlock(); [60, 64, 67, 72].forEach((p, i) => setTimeout(() => tone(p, 0.8, 0.6), i * 120)); setTimeout(sndLabel, 300); };
-  $('#recBtn').hidden = !micOK; $('#recCam').hidden = micOK;
-  $('#camIn').accept = isIOS ? 'video/*' : 'audio/*,video/*';
   $('#recBtn').onclick = startRec;
   $('#recStop').onclick = () => stopRec(true);
   $('#recCancel').onclick = () => stopRec(false);
-  $('#camIn').onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
-    const d = new Date();
-    await makeSong(f, `Recording ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`);
-    e.target.value = '';
-  };
-  $('#demos').onclick = e => { const b = e.target.closest('[data-demo]'); if (!b) return; const d = DEMOS[+b.dataset.demo]; load(demoSong(d), d.name); closeSheet(); };
-  for (const [id, k] of [['#optNames', 'names'], ['#optChords', 'chords'], ['#optMine', 'muteMine']]) { $(id).checked = st[k]; $(id).onchange = e => { st[k] = e.target.checked; savePrefs(); }; }
-  $('#midiIn').onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
-    try { const song = midiSong(await f.arrayBuffer()); const nm = f.name.replace(/\.(mid|midi)$/i, ''); load(song, nm); keepSong(nm, song); closeSheet(); }
-    catch (err) { status(err.message || 'That file could not be read as MIDI.', null); }
-    e.target.value = '';
-  };
   $('#audioIn').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     await makeSong(f, f.name.replace(/\.[^.]+$/, '') || 'My recording');
