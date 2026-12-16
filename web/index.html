@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Falling Keys Piano</title>
-<meta name="claude:search" content="A falling-notes piano tutor for the phone: colored bars fall onto an on-screen keyboard and land when each key should be played. Pick a demo, open a MIDI file, or upload a recording or a hummed tune to have it transcribed in the browser and arranged at easy, medium or full difficulty. Practice modes include wait-for-me, slow speed, one hand at a time and looping a section. Similar to Synthesia-style piano roll tutorials.">
+<meta name="claude:search" content="A falling-notes piano tutor for the phone: colored bars fall onto an on-screen keyboard and land when each key should be played. Tap Add song to record a hummed tune or a piano right there, or upload a recording, video or MIDI file, and it is transcribed in the browser and arranged at easy, medium or full difficulty. Practice modes include wait-for-me, slow speed, one hand at a time and looping a section. Similar to Synthesia-style piano roll tutorials.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -36,12 +36,12 @@ input[type=range]{flex:1;accent-color:var(--rh);height:32px}
 .ic svg{width:20px;height:20px;fill:currentColor}
 #spd{display:flex;align-items:center;gap:6px;flex:1 1 150px}
 #spd span{font-size:13px;color:var(--dim);width:72px}
-#sheet{position:fixed;inset:0;background:#0009;display:none;z-index:5}
-#sheet .in{position:absolute;inset:auto 0 0 0;max-height:88dvh;overflow:auto;background:var(--bg);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));-webkit-user-select:text;user-select:text}
-@media(min-width:700px){#sheet .in{inset:5dvh auto auto 50%;transform:translateX(-50%);width:640px;border-radius:18px;border:1px solid var(--line)}}
-#sheet h2{font-size:22px;margin:0 0 4px}
-#sheet h3{font-size:16px;margin:18px 0 6px}
-#sheet p{margin:4px 0;color:var(--dim)}
+.sheet{position:fixed;inset:0;background:#0009;display:none;z-index:5}
+.sheet .in{position:absolute;inset:auto 0 0 0;max-height:88dvh;overflow:auto;background:var(--bg);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));-webkit-user-select:text;user-select:text}
+@media(min-width:700px){.sheet .in{inset:5dvh auto auto 50%;transform:translateX(-50%);width:640px;border-radius:18px;border:1px solid var(--line)}}
+.sheet h2{font-size:22px;margin:0 0 4px}
+.sheet h3{font-size:16px;margin:18px 0 6px}
+.sheet p{margin:4px 0;color:var(--dim)}
 .list{display:flex;flex-direction:column;gap:6px}
 .item{display:flex;gap:6px;align-items:center}
 .item button:first-child{flex:1;text-align:left;justify-content:flex-start}
@@ -58,6 +58,25 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
 .close{position:absolute;right:12px;top:12px}
 .tog{display:flex;align-items:center;gap:8px;padding:6px 0}
 .tog input{width:20px;height:20px;accent-color:var(--rh)}
+.big{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:12px 0 6px}
+.big>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:104px;border-radius:16px;border:1px solid var(--line);background:var(--panel);font-weight:700;font-size:17px;cursor:pointer;position:relative;text-align:center;padding:10px}
+.big svg{width:34px;height:34px;fill:currentColor}
+.big small{font-weight:400;font-size:13px;color:var(--dim)}
+.big .rec svg{fill:var(--bad)}
+.big>[hidden]{display:none}
+.big input{position:absolute;opacity:0;width:1px;height:1px}
+#recBox{display:none;flex-direction:column;align-items:center;gap:10px;margin:12px 0;padding:16px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+#recTime{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums}
+#recTime::before{content:'';display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--bad);margin-right:10px;vertical-align:middle;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+#meter{width:100%;height:10px;border-radius:10px;background:var(--bg);overflow:hidden}
+#meter i{display:block;height:100%;width:0;background:var(--ok)}
+#recStop{background:var(--bad);border-color:var(--bad);color:#1b1020;font-weight:700;min-height:48px;padding:0 28px}
+#addBtn svg{width:18px;height:18px;fill:currentColor;vertical-align:-3px;margin-right:4px}
+#startOv{position:absolute;inset:0;display:grid;place-items:center;background:#151220cc;z-index:2}
+#startOv button{min-height:56px;padding:0 26px;font-size:18px}
+#startOv p{margin:10px 0 0;color:var(--dim);font-size:13px;text-align:center}
+.busy .big,.busy #kind{opacity:.5;pointer-events:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -68,13 +87,15 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
     <div class="seg" id="levels" role="group" aria-label="Difficulty">
       <button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">Full</button>
     </div>
-    <button id="libBtn" class="pri">Songs</button>
+    <button id="addBtn" class="pri"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>Add song</button>
+    <button id="libBtn">Songs</button>
   </header>
   <div id="stage">
     <canvas id="cv"></canvas>
     <div id="chord"></div>
     <div id="hint"></div>
     <div id="toast"></div>
+    <div id="startOv"><div><button class="pri" id="startBtn">Tap to start</button><p>Turns on the piano sound.</p></div></div>
   </div>
   <footer>
     <div class="row">
@@ -96,36 +117,55 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
   </footer>
 </div>
 
-<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetH">
+<div class="sheet" id="add" role="dialog" aria-modal="true" aria-labelledby="addH">
   <div class="in">
-    <button class="close" id="closeSheet">Close</button>
-    <h2 id="sheetH">Songs</h2>
-    <p>Pick something to practice. Everything runs on your phone; nothing is uploaded anywhere.</p>
-
-    <h3>Try a Demo</h3>
-    <div class="list" id="demos"></div>
-
-    <h3>Make a Tutorial From a Recording</h3>
-    <p>Record a voice memo of you humming or singing, or of a piano, then choose it here. This page can't open your microphone itself, so record first and pick the file.</p>
-    <div class="radios" id="kind">
+    <button class="close" data-close>Close</button>
+    <h2 id="addH">Add a Song</h2>
+    <p>Record it now or pick a file. The notes are worked out right here on your phone; nothing is uploaded.</p>
+    <div class="radios" id="kind" role="radiogroup" aria-label="What is in the recording">
       <label><input type="radio" name="kind" value="hum" checked> Humming or singing</label>
       <label><input type="radio" name="kind" value="piano"> Solo piano</label>
       <label><input type="radio" name="kind" value="song"> A full song (rough)</label>
     </div>
-    <label class="file">Choose a recording<input type="file" id="audioIn" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf"></label>
+    <div class="big">
+      <button class="rec" id="recBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>Record<small>Listens, then writes the notes</small></button>
+      <label class="rec" id="recCam" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>Record<small>Opens the camera; only the sound is used</small><input type="file" id="camIn" capture="environment"></label>
+      <label id="upBtn"><svg viewBox="0 0 24 24"><path d="M11 16V7.8L8 10.8 6.6 9.4 12 4l5.4 5.4-1.4 1.4-3-3V16zM5 18h14v2H5z"/></svg>Upload<small>A voice memo, song or video</small><input type="file" id="audioIn" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf,.mp4,.mov"></label>
+    </div>
+    <div id="recBox" aria-live="polite">
+      <div id="recTime">0:00</div>
+      <div id="meter"><i></i></div>
+      <p>Hum, sing or play now. Tap Stop when you're done.</p>
+      <div class="row"><button id="recStop">Stop and make notes</button><button id="recCancel">Cancel</button></div>
+    </div>
     <div id="prog"><i></i></div>
     <div id="status" aria-live="polite"></div>
+    <p id="recTip">Tip: hold the phone near the sound, in a quiet room. A hummed tune or solo piano works best; a full band mix gives rough notes for now.</p>
+    <details>
+      <summary>Open a MIDI File</summary>
+      <p>If you already have the song as MIDI, it gives the cleanest tutorial.</p>
+      <label class="file">Choose a .mid file<input type="file" id="midiIn" accept=".mid,.midi,audio/midi,audio/x-midi"></label>
+    </details>
+  </div>
+</div>
 
-    <h3>Open a MIDI File</h3>
-    <label class="file">Choose a .mid file<input type="file" id="midiIn" accept=".mid,.midi,audio/midi,audio/x-midi"></label>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetH">
+  <div class="in">
+    <button class="close" data-close>Close</button>
+    <h2 id="sheetH">Songs</h2>
+    <p>Pick something to practice, or tap Add song to make a new one.</p>
 
-    <h3>Your Songs</h3>
+    <h3>Try a Demo</h3>
+    <div class="list" id="demos"></div>
+
+<h3>Your Songs</h3>
     <div class="list" id="mine"><p>Songs you make here are kept on this phone.</p></div>
 
     <h3>Settings</h3>
     <label class="tog"><input type="checkbox" id="optNames" checked> Show note names on falling notes</label>
     <label class="tog"><input type="checkbox" id="optChords" checked> Show chord names</label>
     <label class="tog"><input type="checkbox" id="optMine"> In Listen mode, mute the hand I'm practicing</label>
+    <div class="row"><button id="testSnd">Test sound</button><span id="sndStat"></span></div>
     <p id="midiStat"></p>
 
     <details>
@@ -133,6 +173,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
       <p>Falling notes reach the line above the keyboard when it's time to play. Coral is the right hand, teal is the left.</p>
       <p>Wait for me stops each note at the line until you press the right key. Speed slows everything down. Loop: tap once to mark the start, again to mark the end, and a third time to clear.</p>
       <p>Easy is the melody only. Medium adds one left-hand note per chord. Full is the whole piece for MIDI and solo piano, or melody plus a left-hand pattern for humming and full songs.</p>
+      <p>No sound on an iPhone? Turn the volume up and tap Test sound. The page now plays even with the ringer switch on silent; if it still stays quiet, close and reopen the page.</p>
       <p>Recordings are turned into notes with Spotify's open-source Basic Pitch model, running in this page. A hummed tune or solo piano works well. A full band mix gives rough results, because the vocals, drums and guitars blur together; splitting out the parts needs a server.</p>
       <p>Built with Basic Pitch and TensorFlow.js (Apache 2.0) and Tone.js MIDI (MIT).</p>
       <p>On a computer, the letter row A W S E D F T G Y H U J K plays C4 to C5, and Space plays or pauses. A USB MIDI keyboard works in desktop Chrome where the browser allows it.</p>
@@ -168,18 +209,50 @@ function savePrefs() {
 }
 
 // ---------- sound ----------
-let AC = null, master = null;
+// iPhones keep web audio silent until a real tap starts it, and the ringer switch mutes it
+// unless an ordinary media element is playing. So on every tap we resume the audio engine and
+// keep a looping silent clip going, which puts the phone in "playback" mode like a music app.
+let AC = null, master = null, keepAlive = null, decEl = null, silentURL = null;
+function silence() {
+  if (!silentURL) {
+    const sr = 8000, n = sr / 2, v = new DataView(new ArrayBuffer(44 + n * 2));
+    const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, n * 2, true);
+    silentURL = URL.createObjectURL(new Blob([v.buffer], { type: 'audio/wav' }));
+  }
+  return silentURL;
+}
 function audio() {
   if (!AC) {
-    AC = new (window.AudioContext || window.webkitAudioContext)();
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    AC = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     const comp = AC.createDynamicsCompressor();
-    master = AC.createGain(); master.gain.value = 0.6;
+    master = AC.createGain(); master.gain.value = 0.8;
     master.connect(comp); comp.connect(AC.destination);
+    AC.onstatechange = sndLabel;
   }
-  if (AC.state !== 'running') AC.resume().catch(() => {});
+  if (AC.state !== 'running') AC.resume().then(sndLabel, () => {});
   return AC;
 }
+function unlock() {
+  const ac = audio();
+  try { const b = ac.createBuffer(1, 1, 22050), src = ac.createBufferSource(); src.buffer = b; src.connect(ac.destination); src.start(0); } catch (e) {}
+  if (!keepAlive) { keepAlive = document.createElement('audio'); keepAlive.src = silence(); keepAlive.loop = true; keepAlive.setAttribute('playsinline', ''); keepAlive.setAttribute('x-webkit-airplay', 'deny'); }
+  if (keepAlive.paused && !rec) keepAlive.play().catch(() => {});
+  // A media element started from a tap may be played later without one (used to read videos).
+  if (!decEl) { decEl = document.createElement('video'); decEl.playsInline = true; decEl.setAttribute('playsinline', ''); decEl.src = silence(); decEl.play().then(() => decEl.pause(), () => {}); }
+}
+function sndLabel() {
+  const el = $('#sndStat'); if (!el) return;
+  el.textContent = !AC ? '' : AC.state === 'running' ? 'Sound is on.' : 'Sound is paused: tap anywhere.';
+}
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, unlock, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (keepAlive) keepAlive.pause(); }
+  else if (AC && AC.state !== 'running') AC.resume().catch(() => {});
+});
 function tone(p, vel = 0.7, dur = 0.5) {
   const ac = audio(), t = ac.currentTime, f = 440 * 2 ** ((p - 69) / 12);
   const g = ac.createGain(), lp = ac.createBiquadFilter();
@@ -302,8 +375,7 @@ function status(msg, p) {
   $('#prog').style.display = p == null ? 'none' : 'block';
   if (p != null) $('#prog i').style.width = Math.round(p * 100) + '%';
 }
-async function transcribe(file, kind) {
-  status('Loading the listening model…', 0.02);
+async function getModel() {
   if (!bpReady) bpReady = loadScript('bp.js');
   await bpReady;
   if (!model) {
@@ -313,24 +385,146 @@ async function transcribe(file, kind) {
     const artifacts = { modelTopology: j.modelTopology, weightSpecs: j.weightsManifest.flatMap(g => g.weights), weightData: bytes.buffer, format: j.format, generatedBy: j.generatedBy, convertedBy: j.convertedBy };
     model = new BP.BasicPitch(BP.loadGraphModel({ load: async () => artifacts }));
   }
-  status('Reading your recording…', 0.05);
+  return model;
+}
+const MAX_S = 300;
+// Collects what an audio node plays into one mono buffer.
+function tap(ac, node) {
+  const sp = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(), chunks = [];
+  const t = { level: 0, chunks, len: 0 };
+  mute.gain.value = 0;
+  sp.onaudioprocess = e => {
+    const d = e.inputBuffer.getChannelData(0); let m = 0;
+    for (let i = 0; i < d.length; i += 8) m = Math.max(m, Math.abs(d[i]));
+    t.level = m; chunks.push(new Float32Array(d)); t.len += d.length;
+  };
+  node.connect(sp); sp.connect(mute); mute.connect(ac.destination);
+  t.done = () => {
+    try { node.disconnect(sp); } catch (e) {}
+    sp.disconnect(); mute.disconnect(); sp.onaudioprocess = null;
+    const buf = ac.createBuffer(1, Math.max(1, t.len), ac.sampleRate), out = buf.getChannelData(0);
+    let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; }
+    return buf;
+  };
+  return t;
+}
+// Some phones can't unpack video files directly, so play the video silently and listen to it.
+let decSrc = null;
+async function decodeByPlaying(file) {
+  const ac = audio();
+  if (!decEl) unlock();
+  const el = decEl, url = URL.createObjectURL(file);
+  try {
+    el.src = url; el.muted = false; el.load();
+    await new Promise((res, rej) => { el.onloadedmetadata = res; el.onerror = () => rej(new Error('This phone could not read that file. Try a voice memo or a video.')); });
+    const dur = Math.min(isFinite(el.duration) ? el.duration : MAX_S, MAX_S);
+    if (!decSrc) decSrc = ac.createMediaElementSource(el);
+    const t = tap(ac, decSrc);
+    el.currentTime = 0;
+    await el.play().catch(() => { t.done(); throw new Error('The phone would not play that file here. Try Upload with a voice memo instead.'); });
+    await new Promise(res => {
+      const tick = () => {
+        status(`Listening to your video… ${Math.round(100 * el.currentTime / dur)}%`, 0.05 * el.currentTime / dur);
+        if (el.ended || el.paused || el.currentTime >= dur) res(); else setTimeout(tick, 250);
+      };
+      tick();
+    });
+    el.pause();
+    return t.done();
+  } finally { el.removeAttribute('src'); el.load(); URL.revokeObjectURL(url); }
+}
+async function decodeFile(file) {
   const ab = await file.arrayBuffer();
   const ac = audio();
-  const buf = await new Promise((res, rej) => { const pr = ac.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); });
-  const maxS = 300, secs = Math.min(buf.duration, maxS);
+  try { return await new Promise((res, rej) => { const pr = ac.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); }); }
+  catch (e) { return decodeByPlaying(file); }
+}
+async function transcribe(input, kind) {
+  status('Loading the listening model…', 0.02);
+  const mdl = await getModel();
+  let buf = input;
+  if (!(input instanceof AudioBuffer)) { status('Reading your recording…', 0.04); buf = await decodeFile(input); }
+  const secs = Math.min(buf.duration, MAX_S);
+  if (secs < 0.5) throw new Error('That recording is too short. Try at least a few seconds.');
   const off = new OfflineAudioContext(1, Math.ceil(secs * 22050), 22050);
   const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start(0);
   const mono = (await off.startRendering()).getChannelData(0);
   const F = [], O = [];
-  await model.evaluateModel(mono, (f, o) => { for (const r of f) F.push(r); for (const r of o) O.push(r); },
-    p => status(`Listening for notes… ${Math.round(p * 100)}%`, 0.08 + 0.9 * p));
+  await mdl.evaluateModel(mono, (f, o) => { for (const r of f) F.push(r); for (const r of o) O.push(r); },
+    p => status(`Writing down the notes… ${Math.round(p * 100)}%`, 0.08 + 0.9 * p));
   const th = { hum: [0.5, 0.3, 8], piano: [0.5, 0.3, 5], song: [0.6, 0.4, 6] }[kind];
   const ev = BP.noteFramesToTime(BP.outputToNotesPoly(F, O, th[0], th[1], th[2]));
   const raw = ev.map(n => ({ p: n.pitchMidi, s: n.startTimeSeconds, d: n.durationSeconds, v: n.amplitude }));
   const song = Core.prepare(raw, kind);
   if (!song.notes.length) throw new Error('I could not hear clear notes in that recording. Try a quieter room or a slower, louder tune.');
-  status(`Found ${song.notes.length} notes in ${song.key.name}${buf.duration > maxS ? ' (first 5 minutes only)' : ''}.`, null);
+  status(`Found ${song.notes.length} notes in ${song.key.name}${buf.duration > MAX_S ? ' (first 5 minutes only)' : ''}.`, null);
   return song;
+}
+
+// ---------- recording from the microphone ----------
+let rec = null;
+function inFrame() { try { return window.self !== window.top; } catch (e) { return true; } }
+// Inside the Claude app the page may not open the microphone, so Record opens the camera instead.
+const micOK = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext && !inFrame());
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function kindNow() { return document.querySelector('input[name=kind]:checked').value; }
+function recUI(on) {
+  $('#recBox').style.display = on ? 'flex' : 'none';
+  $('.big').style.display = on ? 'none' : '';
+}
+async function startRec() {
+  if (rec) return;
+  const ac = audio();
+  status('', null);
+  let stream;
+  try {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {}
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e2) {}
+    $('#recBtn').hidden = true; $('#recCam').hidden = false;
+    status('The microphone is off for this page. Tap Record again to use the camera instead; only its sound is used.', null);
+    return;
+  }
+  if (keepAlive) keepAlive.pause();
+  const src = ac.createMediaStreamSource(stream);
+  rec = { stream, src, t: tap(ac, src), t0: performance.now() };
+  recUI(true);
+  const tick = () => {
+    if (!rec) return;
+    const secs = (performance.now() - rec.t0) / 1000;
+    $('#recTime').textContent = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
+    $('#meter i').style.width = Math.min(100, Math.round(rec.t.level * 160)) + '%';
+    if (secs >= MAX_S) stopRec(true); else requestAnimationFrame(tick);
+  };
+  tick();
+}
+function endRec() {
+  const r = rec; rec = null;
+  const buf = r.t.done();
+  try { r.src.disconnect(); } catch (e) {}
+  r.stream.getTracks().forEach(t => t.stop());
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  recUI(false);
+  unlock();
+  return buf;
+}
+async function stopRec(keep) {
+  if (!rec) return;
+  const buf = endRec();
+  if (!keep) { status('Recording cancelled.', null); return; }
+  const d = new Date();
+  const nm = `Recording ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+  await makeSong(buf, nm);
+}
+async function makeSong(input, nm) {
+  $('#add').classList.add('busy');
+  try {
+    const song = await transcribe(input, kindNow());
+    load(song, nm); keepSong(nm, song);
+    setTimeout(closeSheets, 900);
+  } catch (err) { status(err.message || 'Something went wrong reading that recording.', null); }
+  $('#add').classList.remove('busy');
 }
 
 // ---------- loading and arranging ----------
@@ -565,8 +759,10 @@ function loopLabel() {
   $('#loop').textContent = st.loopA == null ? 'Loop' : st.loopB == null ? `Loop from ${f(st.loopA)}: tap at end` : `Looping ${f(st.loopA)} to ${f(st.loopB)}`;
   $('#loop').classList.toggle('on', st.loopB != null);
 }
-function openSheet() { $('#sheet').style.display = 'block'; renderLib(); }
-function closeSheet() { $('#sheet').style.display = 'none'; }
+function openSheet() { closeSheets(); $('#sheet').style.display = 'block'; renderLib(); }
+function openAdd() { closeSheets(); $('#add').style.display = 'block'; }
+function closeSheets() { if (rec) stopRec(false); for (const el of document.querySelectorAll('.sheet')) el.style.display = 'none'; }
+const closeSheet = closeSheets;
 
 function init() {
   loadPrefs();
@@ -584,26 +780,32 @@ function init() {
     else { st.loopA = st.loopB = null; }
     loopLabel();
   };
-  $('#libBtn').onclick = openSheet; $('#title').onclick = openSheet;
-  $('#closeSheet').onclick = closeSheet;
-  $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+  $('#libBtn').onclick = openSheet; $('#title').onclick = openSheet; $('#addBtn').onclick = openAdd;
+  for (const el of document.querySelectorAll('.sheet')) el.onclick = e => { if (e.target === el || e.target.closest('[data-close]')) closeSheets(); };
+  addEventListener('click', () => { const ov = $('#startOv'); if (ov) ov.remove(); }, { capture: true });
+  $('#testSnd').onclick = () => { unlock(); [60, 64, 67, 72].forEach((p, i) => setTimeout(() => tone(p, 0.8, 0.6), i * 120)); setTimeout(sndLabel, 300); };
+  $('#recBtn').hidden = !micOK; $('#recCam').hidden = micOK;
+  $('#camIn').accept = isIOS ? 'video/*' : 'audio/*,video/*';
+  $('#recBtn').onclick = startRec;
+  $('#recStop').onclick = () => stopRec(true);
+  $('#recCancel').onclick = () => stopRec(false);
+  $('#camIn').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const d = new Date();
+    await makeSong(f, `Recording ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`);
+    e.target.value = '';
+  };
   $('#demos').onclick = e => { const b = e.target.closest('[data-demo]'); if (!b) return; const d = DEMOS[+b.dataset.demo]; load(demoSong(d), d.name); closeSheet(); };
   for (const [id, k] of [['#optNames', 'names'], ['#optChords', 'chords'], ['#optMine', 'muteMine']]) { $(id).checked = st[k]; $(id).onchange = e => { st[k] = e.target.checked; savePrefs(); }; }
   $('#midiIn').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     try { const song = midiSong(await f.arrayBuffer()); const nm = f.name.replace(/\.(mid|midi)$/i, ''); load(song, nm); keepSong(nm, song); closeSheet(); }
-    catch (err) { status(err.message || 'That file could not be read as MIDI.'); }
+    catch (err) { status(err.message || 'That file could not be read as MIDI.', null); }
     e.target.value = '';
   };
   $('#audioIn').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    const kind = document.querySelector('input[name=kind]:checked').value;
-    try {
-      const song = await transcribe(f, kind);
-      const nm = f.name.replace(/\.[^.]+$/, '') || 'My recording';
-      load(song, nm); keepSong(nm, song);
-      setTimeout(closeSheet, 900);
-    } catch (err) { status(err.message || 'Something went wrong reading that recording.', null); }
+    await makeSong(f, f.name.replace(/\.[^.]+$/, '') || 'My recording');
     e.target.value = '';
   };
   // pointer input on the canvas
@@ -630,6 +832,7 @@ function init() {
   const KB = 'awsedftgyhujkolp;'.split('');
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+    if (e.key === 'Escape') { closeSheets(); return; }
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); return; }
     const i = KB.indexOf(e.key.toLowerCase()); if (i < 0 || e.repeat) return;
     press(60 + i);
