@@ -8,7 +8,8 @@ A falling-notes piano tutor for the phone. Notes fall onto an on-screen keyboard
 - Practice modes: Listen, Wait for Me, speed 20–120%, right or left hand alone, loop a section, drag to scrub
 - Three levels: Easy (melody), Medium (melody plus left-hand chord roots), Full (the whole piece, or melody plus a left-hand pattern for hummed tunes)
 - Add Song button: Record (listens through the microphone like a voice message, then writes the notes) or Upload a voice memo, song or video. The microphone needs the page opened at its own https address; inside the Claude app it is blocked, so use a Voice Memo and Upload there
-- Recording to notes with Spotify's Basic Pitch, running in the page on TensorFlow.js
+- Humming and singing to notes with auto-tune (`web/voice.js`): a YIN pitch tracker follows the voice, then the page corrects how sharp or flat the singer is (overall and as they drift), snaps notes to the song's key, and ignores slides and vibrato
+- Piano and full-song recordings to notes with Spotify's Basic Pitch, running in the page on TensorFlow.js
 - iPhone sound: audio starts on the first tap and keeps playing with the ringer switch on silent
 - Key, beat and chord detection for arranging (`web/core.js`)
 
