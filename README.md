@@ -7,10 +7,17 @@ A falling-notes piano tutor for the phone. Notes fall onto an on-screen keyboard
 - Falling notes with a touch keyboard, computer-key playing (A W S E D F T G Y H U J K) and Web MIDI where the browser allows it
 - Practice modes: Listen, Wait for Me, speed 20–120%, right or left hand alone, loop a section, drag to scrub
 - Three levels: Easy (melody), Medium (melody plus left-hand chord roots), Full (the whole piece, or melody plus a left-hand pattern for hummed tunes)
+- Add Song button: Record (listens through the microphone like a voice message, then writes the notes) or Upload a voice memo, song or video. The microphone needs the page opened at its own https address; inside the Claude app it is blocked, so use a Voice Memo and Upload there
 - Recording to notes with Spotify's Basic Pitch, running in the page on TensorFlow.js
+- iPhone sound: audio starts on the first tap and keeps playing with the ringer switch on silent
 - Key, beat and chord detection for arranging (`web/core.js`)
 
 ## Run It
+
+**On your phone:** the app is published to GitHub Pages from `web/` whenever `main` changes (`.github/workflows/pages.yml`). Open the Pages link in Safari, then Share > Add to Home Screen. The microphone Record button works there.
+
+One-time setup: Settings > Pages > Source: GitHub Actions. A private repo needs GitHub Pro for Pages (free with the GitHub Student Developer Pack); the published site itself is public to anyone with the link.
+
 
 Serve the `web` folder with any static server, for example `npx serve web`, and open it. On an iPhone, open it in Safari and use Share > Add to Home Screen.
 
