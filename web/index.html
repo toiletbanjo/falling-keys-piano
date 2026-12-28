@@ -80,9 +80,11 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
 #meter i{display:block;height:100%;width:0;background:var(--ok)}
 #recStop{background:var(--bad);border-color:var(--bad);color:#1b1020;font-weight:700;min-height:48px;padding:0 28px}
 #addBtn svg{width:18px;height:18px;fill:currentColor;vertical-align:-3px;margin-right:4px}
-#startOv{position:absolute;inset:0;display:grid;place-items:center;background:#151220cc;z-index:2}
-#startOv button{min-height:56px;padding:0 26px;font-size:18px}
-#startOv p{margin:10px 0 0;color:var(--dim);font-size:13px;text-align:center}
+#empty{position:absolute;left:0;right:0;top:0;bottom:120px;display:grid;place-items:center;text-align:center;padding:16px;z-index:2}
+#empty[hidden]{display:none}
+#empty h2{margin:0 0 6px;font-size:22px}
+#empty p{margin:0 0 14px;color:var(--dim)}
+#empty button{min-height:56px;padding:0 26px;font-size:18px}
 .busy .big,.busy #kind{opacity:.5;pointer-events:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -90,7 +92,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
 <body>
 <div id="app">
   <header>
-    <h1 id="title">Falling Keys Piano<small id="meta">Loading…</small></h1>
+    <h1 id="title">Falling Keys Piano<small id="meta">No song yet</small></h1>
     <div class="seg" id="levels" role="group" aria-label="Difficulty">
       <button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">Full</button>
     </div>
@@ -102,7 +104,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
     <div id="chord"></div>
     <div id="hint"></div>
     <div id="toast"></div>
-    <div id="startOv"><div><button class="pri" id="startBtn">Tap to start</button><p>Turns on the piano sound.</p></div></div>
+    <div id="empty"><div><h2>No song yet</h2><p>Record or upload a song to make a tutorial, or pick a demo from Songs. You can play the keys any time.</p><button class="pri" id="emptyAdd">Add song</button></div></div>
   </div>
   <footer>
     <div class="row">
@@ -553,6 +555,7 @@ async function makeSong(input, nm) {
 // ---------- loading and arranging ----------
 function load(song, name) {
   st.song = song; st.name = name;
+  $('#empty').hidden = true;
   build(-2);
   st.playing = false; setPlayIcon();
   $('#title').firstChild.textContent = name;
@@ -660,6 +663,7 @@ function layout() {
   const r = cv.getBoundingClientRect(), dpr = Math.min(3, devicePixelRatio || 1);
   W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   kbH = Math.max(90, Math.min(H * 0.27, 180)); fallH = H - kbH;
+  $('#empty').style.bottom = kbH + 'px';
   const whites = []; for (let p = st.lo; p <= st.hi; p++) if (!isBlack(p)) whites.push(p);
   whiteW = W / whites.length; keys = []; keyMap.clear();
   whites.forEach((p, i) => { const k = { p, x: i * whiteW, w: whiteW, black: false }; keys.push(k); keyMap.set(p, k); });
@@ -759,13 +763,14 @@ let last = 0;
 function frame(ts) {
   const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0; last = ts;
   if (st.playing && !st.drag) step(dt);
-  if (st.song) draw();
+  draw();
   requestAnimationFrame(frame);
 }
 
 // ---------- controls ----------
 function setPlayIcon() { $('#playIcon').setAttribute('d', st.playing ? 'M6 4.5h4v15H6zM14 4.5h4v15h-4z' : 'M7 4.5v15L19.5 12z'); $('#play').setAttribute('aria-label', st.playing ? 'Pause' : 'Play'); }
 function togglePlay() {
+  if (!st.song) { openAdd(); return; }
   audio();
   if (!st.playing && st.t > st.dur) seek(-2);
   if (!st.playing && st.t <= -1.9) { st.hits = 0; st.misses = 0; for (const n of st.notes) n.hit = false; }
@@ -805,11 +810,19 @@ function init() {
   };
   $('#libBtn').onclick = openSheet; $('#title').onclick = openSheet; $('#addBtn').onclick = openAdd;
   for (const el of document.querySelectorAll('.sheet')) el.onclick = e => { if (e.target === el || e.target.closest('[data-close]')) closeSheets(); };
-  addEventListener('click', () => { const ov = $('#startOv'); if (ov) ov.remove(); }, { capture: true });
+  $('#emptyAdd').onclick = openAdd;
   $('#testSnd').onclick = () => { unlock(); [60, 64, 67, 72].forEach((p, i) => setTimeout(() => tone(p, 0.8, 0.6), i * 120)); setTimeout(sndLabel, 300); };
   $('#recBtn').onclick = startRec;
   $('#recStop').onclick = () => stopRec(true);
   $('#recCancel').onclick = () => stopRec(false);
+  $('#demos').onclick = e => { const b = e.target.closest('[data-demo]'); if (!b) return; const d = DEMOS[+b.dataset.demo]; load(demoSong(d), d.name); closeSheet(); };
+  for (const [id, k] of [['#optNames', 'names'], ['#optChords', 'chords'], ['#optMine', 'muteMine']]) { $(id).checked = st[k]; $(id).onchange = e => { st[k] = e.target.checked; savePrefs(); }; }
+  $('#midiIn').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const song = midiSong(await f.arrayBuffer()); const nm = f.name.replace(/\.(mid|midi)$/i, ''); load(song, nm); keepSong(nm, song); closeSheet(); }
+    catch (err) { status(err.message || 'That file could not be read as MIDI.', null); }
+    e.target.value = '';
+  };
   $('#audioIn').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     await makeSong(f, f.name.replace(/\.[^.]+$/, '') || 'My recording');
@@ -853,7 +866,7 @@ function init() {
     }).catch(() => {});
   } catch (e) {}
   new ResizeObserver(() => layout()).observe(cv);
-  const d = DEMOS[0]; load(demoSong(d), d.name);
+  layout();
   requestAnimationFrame(frame);
 }
 init();
