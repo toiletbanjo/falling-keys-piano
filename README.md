@@ -7,28 +7,36 @@ A falling-notes piano tutor for the phone. Notes fall onto an on-screen keyboard
 - Falling notes with a touch keyboard, computer-key playing (A W S E D F T G Y H U J K) and Web MIDI where the browser allows it
 - Practice modes: Listen, Wait for Me, speed 20–120%, right or left hand alone, loop a section, drag to scrub
 - Three levels: Easy (melody), Medium (melody plus left-hand chord roots), Full (the whole piece, or melody plus a left-hand pattern for hummed tunes)
-- Recording to notes with Spotify's Basic Pitch, running in the page on TensorFlow.js
+- Add Song button: Record (listens through the microphone like a voice message, then writes the notes) or Upload a voice memo, song or video. The microphone needs the page opened at its own https address; inside the Claude app it is blocked, so use a Voice Memo and Upload there
+- Humming and singing to notes with auto-tune (`web/voice.js`): a YIN pitch tracker follows the voice, then the page corrects how sharp or flat the singer is (overall and as they drift), snaps notes to the song's key, and ignores slides and vibrato
+- Piano and full-song recordings to notes with Spotify's Basic Pitch, running in the page on TensorFlow.js
+- iPhone sound: audio starts on the first tap and keeps playing with the ringer switch on silent
 - Key, beat and chord detection for arranging (`web/core.js`)
 
 ## Run It
+
+**On your phone:** the app is published to GitHub Pages from `web/` whenever `main` changes (`.github/workflows/pages.yml`). Open the Pages link in Safari, then Share > Add to Home Screen. The microphone Record button works there.
+
+One-time setup: Settings > Pages > Source: GitHub Actions. A private repo needs GitHub Pro for Pages (free with the GitHub Student Developer Pack); the published site itself is public to anyone with the link.
+
 
 Serve the `web` folder with any static server, for example `npx serve web`, and open it. On an iPhone, open it in Safari and use Share > Add to Home Screen.
 
 ## Split Full Songs on Your Laptop
 
-The `server` folder is a small Python app that splits a full song into vocals, drums, bass, guitar, piano and other (Demucs `htdemucs_6s`), writes down the notes in each part (Basic Pitch), and serves the player so your phone can use it over Wi-Fi.
+The `server` folder is the song splitter: a small Python app that splits a full song into vocals, drums, bass, guitar, piano and other (Demucs `htdemucs_6s`) and writes down the notes in each part (Basic Pitch). It also opens a free Cloudflare quick tunnel, so the laptop gets an https address the app can reach from anywhere. The app is https, so it can't call a plain `http://192.168…` address, and an iPhone only lets https pages use the microphone.
 
 On Windows:
 
 1. Install Python 3.11 from python.org (tick "Add python.exe to PATH").
 2. Double-click `server\install.bat` once. It makes a `.venv`, installs PyTorch (CPU build), Demucs and Basic Pitch, and downloads the Demucs model (about 1 GB in all).
-3. Double-click `server\start-server.bat`. It prints an "On your phone" address such as `http://192.168.1.20:8765`.
-4. On your phone, on the same Wi-Fi, open that address in Safari. If it won't load, allow Python through Windows Firewall on private networks when Windows asks.
-5. Tap Songs > Split a Full Song and choose a recording: a voice memo of the song playing out loud, or a screen recording of a video.
+3. Double-click `server\start-server.bat` and keep the window open. The first start downloads `cloudflared` (about 40 MB) into `server\bin`. It then shows a QR code.
+4. Scan the code with the iPhone Camera. It opens the app with the splitter connected. (Or paste the `…trycloudflare.com` address under Songs > Song Splitter.)
+5. Tap Add song, choose **A full song**, then Record (play the song out loud near the phone) or Upload (an MP3, a voice memo or a screen recording).
 
-When it finishes, a picker at the top switches between the Arrangement and each part on its own (Vocals, Piano, Guitar, Bass, Other), each at Easy, Medium and Full. Songs you split are saved in `server/songs` and listed under Songs on the Laptop.
+When it finishes, a picker at the top switches between the Arrangement and each part on its own (Vocals, Piano, Guitar, Bass, Other), each at Easy, Medium and Full. Split songs are saved in `server/songs` and listed under Songs on the Splitter.
 
-A four-minute song takes roughly 3 to 6 minutes on a laptop CPU; an NVIDIA GPU is used automatically if PyTorch can see one.
+The quick-tunnel address changes every time the splitter starts, so scan the new code each time. A four-minute song takes roughly 3 to 6 minutes on a laptop CPU; an NVIDIA GPU is used automatically if PyTorch can see one. Set `FKP_TUNNEL=0` to skip the tunnel.
 
 ## Layout
 
@@ -51,7 +59,7 @@ A four-minute song takes roughly 3 to 6 minutes on a laptop CPU; an NVIDIA GPU i
 ## Open Choices
 
 - Web app on the home screen, or a native iPhone wrapper (Capacitor or React Native; needs a Mac with Xcode, and the $99 a year Apple Developer Program for TestFlight)
-- Where the server for full songs runs (own PC, free GPU host, or paid)
+- Where the server for full songs runs: the laptop for now (decided Dec 28, 2026); a cloud host later would just be a new splitter address
 - Reading a real MIDI keyboard on iPhone needs the native app; Safari has no Web MIDI
 
 ## Credits

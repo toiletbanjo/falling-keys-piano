@@ -1,0 +1,14 @@
+{
+  "name": "Falling Keys Piano",
+  "short_name": "Piano",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#151220",
+  "theme_color": "#151220",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,16 +1,24 @@
 """Falling Keys Piano song-splitting server.
 
 Serves the player in ../web and an API that splits a song into parts and turns each part into notes.
-Run:  python app.py   (or start-server.bat on Windows). Then open the printed address on your phone.
+Run:  python app.py   (or start-server.bat on Windows).
+
+It also opens a free Cloudflare quick tunnel, which gives the laptop an https address. The app on
+GitHub Pages (https) can only call an https server, and iPhones only allow the microphone on https
+pages, so this is what lets Record and Upload in the app reach the splitter from anywhere.
+Set FKP_TUNNEL=0 to skip the tunnel and use the plain Wi-Fi address only.
 """
 from __future__ import annotations
 
 import io
 import json
 import os
+import platform
 import queue
 import re
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -21,7 +29,8 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 HERE = Path(__file__).resolve().parent
@@ -31,8 +40,11 @@ SONGS.mkdir(parents=True, exist_ok=True)
 PORT = int(os.environ.get("FKP_PORT", "8765"))
 MAX_BYTES = 250 * 1024 * 1024  # about 20 minutes of 44.1 kHz stereo WAV
 MAX_SECONDS = 12 * 60
+APP_URL = os.environ.get("FKP_APP_URL", "https://toiletbanjo.github.io/falling-keys-piano/")
 
 app = FastAPI(title="Falling Keys Piano server")
+# The app on GitHub Pages calls this server from another origin.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type"], max_age=3600)
 jobs: dict[str, dict] = {}
 work: "queue.Queue[tuple[str, np.ndarray, int, bool]]" = queue.Queue()
 _lock = threading.Lock()
@@ -182,13 +194,94 @@ def lan_addresses() -> list[str]:
     return sorted(addrs)
 
 
+# ---------- the https tunnel ----------
+TUNNEL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+
+def find_cloudflared() -> str | None:
+    """cloudflared on PATH, in its usual Windows install folders, or downloaded once into server/bin."""
+    exe = "cloudflared.exe" if os.name == "nt" else "cloudflared"
+    cands = [os.environ.get("FKP_CLOUDFLARED"), shutil.which("cloudflared"), str(HERE / "bin" / exe)]
+    if os.name == "nt":
+        for pf in (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", "")):
+            if pf:
+                cands.append(os.path.join(pf, "cloudflared", "cloudflared.exe"))
+    for c in cands:
+        if c and os.path.isfile(c):
+            return c
+    asset = {("Windows", "AMD64"): "cloudflared-windows-amd64.exe", ("Windows", "ARM64"): "cloudflared-windows-amd64.exe",
+             ("Linux", "x86_64"): "cloudflared-linux-amd64", ("Linux", "aarch64"): "cloudflared-linux-arm64"}.get((platform.system(), platform.machine()))
+    if not asset:
+        return None
+    dest = HERE / "bin" / exe
+    url = f"https://github.com/cloudflare/cloudflared/releases/latest/download/{asset}"
+    print(f"  Downloading cloudflared (one time, about 40 MB) from {url}")
+    try:
+        import urllib.request
+
+        dest.parent.mkdir(exist_ok=True)
+        tmp = dest.with_suffix(".part")
+        urllib.request.urlretrieve(url, tmp)
+        tmp.replace(dest)
+        dest.chmod(0o755)
+        return str(dest)
+    except Exception as e:
+        print(f"  Could not download cloudflared: {e}")
+        return None
+
+
+def print_link(tunnel: str):
+    link = APP_URL + "?splitter=" + tunnel
+    print("\n  Secure address for the app:  " + tunnel)
+    print("  On your phone, scan this code with the Camera app (it opens the app already connected):\n")
+    try:
+        import qrcode
+
+        qr = qrcode.QRCode(border=2)
+        qr.add_data(link)
+        qr.print_ascii(invert=True)
+    except Exception:
+        pass
+    print("  Or open:  " + link)
+    print("  Or open the secure address itself in Safari; it serves the app too.\n")
+    sys.stdout.flush()
+
+
+def start_tunnel():
+    exe = find_cloudflared()
+    if not exe:
+        print("  No secure link: cloudflared was not found. The app on GitHub Pages can't reach this laptop without it.")
+        return None
+    proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://localhost:{PORT}"],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+
+    def read():
+        shown = False
+        for line in proc.stdout:
+            m = TUNNEL_RE.search(line)
+            if m and not shown:
+                shown = True
+                print_link(m.group(0))
+        if not shown:
+            print("  The secure link stopped before it started. Check the internet connection and restart.")
+
+    threading.Thread(target=read, daemon=True).start()
+    return proc
+
+
 if __name__ == "__main__":
+    import atexit
+
     import uvicorn
 
-    print("\nFalling Keys Piano server")
+    print("\nFalling Keys Piano song splitter")
     print(f"  On this laptop:  http://localhost:{PORT}")
     for ip in lan_addresses():
-        print(f"  On your phone:   http://{ip}:{PORT}   (same Wi-Fi)")
-    print("  Stop with Ctrl+C.\n")
+        print(f"  Same Wi-Fi:      http://{ip}:{PORT}   (no microphone there; use the secure link)")
+    print("  Keep this window open while you use the app. Stop with Ctrl+C.")
     sys.stdout.flush()
+    if os.environ.get("FKP_TUNNEL", "1") != "0":
+        tp = start_tunnel()
+        if tp:
+            atexit.register(tp.terminate)
     uvicorn.run(app, host=os.environ.get("FKP_HOST", "0.0.0.0"), port=PORT, log_level="warning")

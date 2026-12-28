@@ -17,3 +17,4 @@ resampy<0.4.3
 mir_eval
 scikit-learn
 typing-extensions
+qrcode

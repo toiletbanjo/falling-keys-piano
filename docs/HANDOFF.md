@@ -18,6 +18,10 @@ Tested in a Linux sandbox: Basic Pitch (ONNX) on real audio, the Demucs code pat
 
 Next ideas: Pop2Piano for a piano-cover style Full level, using the real bass part for the left hand in Full, and HTTPS so the phone can record live.
 
+## Splitter Reaches the App (Dec 28, 2026)
+
+Aidan: "it needs to be able to seperate the stems when i play a song into the speakers or upload an mp3". He chose to keep splitting on the laptop, reached over a secure link. In the Add Song screen, "A full song" now goes to the splitter for both Record and Upload when one is connected. The splitter opens a Cloudflare quick tunnel and prints a QR code that opens the GitHub Pages app with `?splitter=<https address>`; the app saves the address. The server allows cross-origin calls (CORS).
+
 ## Original Plan for the Song-Splitting Server
 
 1. `server/`: a small Python app (FastAPI + uvicorn) that also serves `web/`, so his phone can open it from the laptop on the same Wi-Fi.
