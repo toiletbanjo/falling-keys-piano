@@ -22,6 +22,22 @@ One-time setup: Settings > Pages > Source: GitHub Actions. A private repo needs 
 
 Serve the `web` folder with any static server, for example `npx serve web`, and open it. On an iPhone, open it in Safari and use Share > Add to Home Screen.
 
+## Split Full Songs on Your Laptop
+
+The `server` folder is the song splitter: a small Python app that splits a full song into vocals, drums, bass, guitar, piano and other (Demucs `htdemucs_6s`) and writes down the notes in each part (Basic Pitch). It also opens a free Cloudflare quick tunnel, so the laptop gets an https address the app can reach from anywhere. The app is https, so it can't call a plain `http://192.168…` address, and an iPhone only lets https pages use the microphone.
+
+On Windows:
+
+1. Install Python 3.11 from python.org (tick "Add python.exe to PATH").
+2. Double-click `server\install.bat` once. It makes a `.venv`, installs PyTorch (CPU build), Demucs and Basic Pitch, and downloads the Demucs model (about 1 GB in all).
+3. Double-click `server\start-server.bat` and keep the window open. The first start downloads `cloudflared` (about 40 MB) into `server\bin`. It then shows a QR code.
+4. Scan the code with the iPhone Camera. It opens the app with the splitter connected. (Or paste the `…trycloudflare.com` address under Songs > Song Splitter.)
+5. Tap Add song, choose **A full song**, then Record (play the song out loud near the phone) or Upload (an MP3, a voice memo or a screen recording).
+
+When it finishes, a picker at the top switches between the Arrangement and each part on its own (Vocals, Piano, Guitar, Bass, Other), each at Easy, Medium and Full. Split songs are saved in `server/songs` and listed under Songs on the Splitter.
+
+The quick-tunnel address changes every time the splitter starts, so scan the new code each time. A four-minute song takes roughly 3 to 6 minutes on a laptop CPU; an NVIDIA GPU is used automatically if PyTorch can see one. Set `FKP_TUNNEL=0` to skip the tunnel.
+
 ## Layout
 
 - `web/index.html` — the player, UI and audio
@@ -29,6 +45,8 @@ Serve the `web` folder with any static server, for example `npx serve web`, and 
 - `web/bp.js`, `web/midi.js` — bundled Basic Pitch + TensorFlow.js, and Tone.js MIDI
 - `web/model/` — the Basic Pitch model (weights stored as base64 JSON)
 - `tools/build-basic-pitch/` — rebuilds the bundles: `npm install && npm run build`
+- `server/app.py` — the laptop server (FastAPI): job queue, saved songs, and it serves `web/`
+- `server/pipeline.py` — Demucs splitting and per-part Basic Pitch transcription
 
 ## Roadmap
 
@@ -41,9 +59,9 @@ Serve the `web` folder with any static server, for example `npx serve web`, and 
 ## Open Choices
 
 - Web app on the home screen, or a native iPhone wrapper (Capacitor or React Native; needs a Mac with Xcode, and the $99 a year Apple Developer Program for TestFlight)
-- Where the server for full songs runs (own PC, free GPU host, or paid)
+- Where the server for full songs runs: the laptop for now (decided Dec 28, 2026); a cloud host later would just be a new splitter address
 - Reading a real MIDI keyboard on iPhone needs the native app; Safari has no Web MIDI
 
 ## Credits
 
-Basic Pitch and TensorFlow.js (Apache 2.0), Tone.js MIDI (MIT). See their licenses in `node_modules` after building.
+Basic Pitch and TensorFlow.js (Apache 2.0), Tone.js MIDI (MIT), Demucs (MIT), FastAPI (MIT), PyTorch (BSD). See their licenses in `node_modules` after building.

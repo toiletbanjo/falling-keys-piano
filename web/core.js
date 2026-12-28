@@ -226,6 +226,81 @@ const Core = (() => {
     return { notes, source, key, beat, beatsPerBar, chords };
   }
 
-  return { SH, FL, detectKey, estimateBeat, detectChords, melody, cleanMono, cleanPoly, dropGhosts, splitHands, arrange, prepare, pname, fitRange };
+  // ---------- songs split into parts by the laptop server ----------
+  const PART_ORDER = ['vocals', 'piano', 'guitar', 'bass', 'other', 'mix'];
+  const PART_NAMES = { vocals: 'Vocals', piano: 'Piano', guitar: 'Guitar', bass: 'Bass', other: 'Other', mix: 'Whole mix' };
+  const totalDur = ns => ns.reduce((a, n) => a + Math.min(n.d, 2), 0);
+
+  // Lowest note at each onset (the bass line of a part), the mirror of melody().
+  function lowLine(notes, minDur = 0.08) {
+    const flip = ns => ns.map(n => ({ ...n, p: -n.p }));
+    return flip(melody(flip(notes), minDur));
+  }
+
+  // res = server result: {parts: {vocals: [{p,s,d,v}], ...}, drums: [onset sec], duration}
+  function prepareStems(res, opts = {}) {
+    const raw = res.parts || {};
+    const parts = {};
+    for (const k of PART_ORDER) {
+      const ns = (raw[k] || []).map(n => ({ ...n })).sort(byStart);
+      if (!ns.length) continue;
+      let c;
+      if (k === 'vocals') c = cleanMono(ns);
+      else if (k === 'bass') c = cleanMono(ns.filter(n => n.p < 67));
+      else c = dropGhosts(cleanPoly(ns, 0.06, k === 'piano' ? 0.22 : 0.28));
+      if (c.length >= 4) parts[k] = c;
+    }
+    let drums = (res.drums || []).slice();
+    // Start the song shortly before the first pitched note.
+    const all = Object.values(parts).flat();
+    if (all.length) {
+      const t0 = Math.min(...all.map(n => n.s));
+      if (t0 > 0.3) {
+        const sh = t0 - 0.2;
+        for (const k in parts) parts[k] = parts[k].map(n => ({ ...n, s: n.s - sh }));
+        drums = drums.map(t => t - sh).filter(t => t > -0.05);
+      }
+    }
+    const notes = Object.entries(parts).filter(([k]) => k !== 'vocals').flatMap(([, v]) => v).sort(byStart);
+    const dur = Math.max(1, (res.duration || 0));
+    // Melody: the vocal line if there is enough singing, else the top line of the busiest other part.
+    let melodyNotes = null, melodyFrom = null;
+    if (parts.vocals && totalDur(parts.vocals) > Math.min(20, dur * 0.12)) { melodyNotes = parts.vocals; melodyFrom = 'vocals'; }
+    else {
+      const cand = ['piano', 'guitar', 'other', 'mix'].filter(k => parts[k]).sort((a, b) => totalDur(parts[b]) - totalDur(parts[a]));
+      if (cand.length) { melodyNotes = parts[cand[0]]; melodyFrom = cand[0]; }
+      else if (parts.vocals) { melodyNotes = parts.vocals; melodyFrom = 'vocals'; }
+    }
+    const harmony = notes.length ? notes : (melodyNotes || []);
+    const key = detectKey([...harmony, ...(melodyNotes || [])]);
+    let beat;
+    if (opts.bpm) beat = { period: 60 / opts.bpm, phase: opts.phase || 0, bpm: Math.round(opts.bpm) };
+    else {
+      const on = drums.map(t => ({ p: 0, s: t, d: 0.1 }));
+      if (parts.bass) on.push(...parts.bass);
+      beat = estimateBeat(on.length >= 16 ? on : melody([...harmony, ...(melodyNotes || [])]));
+    }
+    const beatsPerBar = opts.beatsPerBar || 4;
+    const chords = detectChords(harmony, beat, key, beatsPerBar === 3 ? 3 : 2);
+    return { notes: notes.length ? notes : (melodyNotes || []), source: 'stems', parts, melodyNotes, melodyFrom, key, beat, beatsPerBar, chords, serverId: res.id };
+  }
+
+  // One part on its own. Easy: its top line. Medium: top and bottom lines. Full: every note.
+  // Vocals stay in the right hand and bass in the left at every level.
+  function arrangePart(song, part, level) {
+    const ns = (song.parts && song.parts[part]) || [];
+    if (!ns.length) return [];
+    if (part === 'vocals') return fitRange(melody(ns), 60, 84).map(n => ({ ...n, h: 'R' }));
+    if (part === 'bass') return fitRange(level === 'easy' ? lowLine(ns, 0.12) : lowLine(ns), 31, 59).map(n => ({ ...n, h: 'L' }));
+    if (level === 'full') return splitHands(ns).sort(byStart);
+    const top = melody(ns, level === 'easy' ? 0.12 : 0.08).map(n => ({ ...n, h: 'R' }));
+    if (level === 'easy') return fitRange(top, 60, 84);
+    const low = lowLine(ns).filter(n => !top.some(m => Math.abs(m.s - n.s) < 0.05 && m.p === n.p)).map(n => ({ ...n, h: 'L' }));
+    if (!low.length) return top;
+    // Keep the two hands apart: right hand at or above middle C, left hand below.
+    return [...fitRange(top, 60, 84), ...fitRange(low, 36, 59)].sort(byStart);
+  }
+
+  return { SH, FL, PART_ORDER, PART_NAMES, detectKey, estimateBeat, detectChords, melody, lowLine, cleanMono, cleanPoly, dropGhosts, splitHands, arrange, arrangePart, prepare, prepareStems, pname, fitRange };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

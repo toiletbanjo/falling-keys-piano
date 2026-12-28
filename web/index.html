@@ -59,7 +59,11 @@ label.file input{position:absolute;opacity:0;width:1px;height:1px}
 .radios input{accent-color:var(--rh);width:18px;height:18px}
 #prog{height:8px;background:var(--panel);border-radius:8px;overflow:hidden;margin:8px 0;display:none}
 #prog i{display:block;height:100%;width:0;background:var(--rh)}
-#status{font-size:14px;color:var(--acc);min-height:20px}
+#status,#splStat{font-size:14px;color:var(--acc);min-height:20px}
+#part{max-width:44vw}
+#splRow input{flex:1;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 10px;-webkit-user-select:text;user-select:text}
+#splTag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:8px;background:var(--panel);color:var(--dim);margin-left:6px;vertical-align:2px}
+#splTag.on{background:var(--lh);color:#0d2422}
 details{margin-top:14px;color:var(--dim)}
 summary{cursor:pointer;color:var(--ink);font-weight:600}
 .close{position:absolute;right:12px;top:12px}
@@ -91,6 +95,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
 <div id="app">
   <header>
     <h1 id="title">Falling Keys Piano<small id="meta">Loading…</small></h1>
+    <select id="part" aria-label="Which part to show" hidden></select>
     <div class="seg" id="levels" role="group" aria-label="Difficulty">
       <button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">Full</button>
     </div>
@@ -128,11 +133,11 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
   <div class="in">
     <button class="close" data-close>Close</button>
     <h2 id="addH">Add a Song</h2>
-    <p>Record it now or pick a file. The notes are worked out right here on your phone; nothing is uploaded.</p>
+    <p id="addIntro">Record it now or pick a file. The notes are worked out right here on your phone; nothing is uploaded.</p>
     <div class="radios" id="kind" role="radiogroup" aria-label="What is in the recording">
       <label><input type="radio" name="kind" value="hum" checked> Humming or singing</label>
       <label><input type="radio" name="kind" value="piano"> Solo piano</label>
-      <label><input type="radio" name="kind" value="song"> A full song (rough)</label>
+      <label><input type="radio" name="kind" value="song"> <span id="songKind">A full song (rough)</span></label>
     </div>
     <div class="big">
       <button class="rec" id="recBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>Record<small>Listens, then writes the notes</small></button>
@@ -146,6 +151,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
     </div>
     <div id="prog"><i></i></div>
     <div id="status" aria-live="polite"></div>
+    <p id="splHint" hidden></p>
     <p id="recTip">Tip: hold the phone near the sound, in a quiet room. A hummed tune or solo piano works best; a full band mix gives rough notes for now.</p>
     <details>
       <summary>Open a MIDI File</summary>
@@ -167,6 +173,14 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
 <h3>Your Songs</h3>
     <div class="list" id="mine"><p>Songs you make here are kept on this phone.</p></div>
 
+    <section id="splSongs" hidden>
+      <h3>Songs on the Splitter</h3>
+      <div class="list" id="splList"></div>
+    </section>
+    <h3>Song Splitter <span id="splTag">Not connected</span></h3>
+    <p>Splits a full song into vocals, piano, guitar, bass and other parts on your laptop, so Record and Upload can show each part and build an arrangement from them. Start the splitter on the laptop, then scan the code it shows, or paste its address here.</p>
+    <div class="row" id="splRow"><input id="splUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://….trycloudflare.com" aria-label="Song splitter address"><button id="splGo">Connect</button></div>
+    <div id="splStat" aria-live="polite"></div>
     <h3>Settings</h3>
     <label class="tog"><input type="checkbox" id="optNames" checked> Show note names on falling notes</label>
     <label class="tog"><input type="checkbox" id="optChords" checked> Show chord names</label>
@@ -181,8 +195,8 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
       <p>Easy is the melody only. Medium adds one left-hand note per chord. Full is the whole piece for MIDI and solo piano, or melody plus a left-hand pattern for humming and full songs.</p>
       <p>No sound on an iPhone? Turn the volume up and tap Test sound. The page now plays even with the ringer switch on silent; if it still stays quiet, close and reopen the page.</p>
       <p>Humming and singing are followed note by note and auto-tuned: the page works out how sharp or flat you sang overall (and as you drift), moves you back in tune, snaps each note to the nearest key note, and ignores slides and vibrato.</p>
-      <p>Piano and full-song recordings are turned into notes with Spotify's open-source Basic Pitch model, running in this page. A hummed tune or solo piano works well. A full band mix gives rough results, because the vocals, drums and guitars blur together; splitting out the parts needs a server.</p>
-      <p>Built with Basic Pitch and TensorFlow.js (Apache 2.0) and Tone.js MIDI (MIT).</p>
+      <p>Piano and full-song recordings are turned into notes with Spotify's open-source Basic Pitch model, running in this page. A hummed tune or solo piano works well. A full band mix gives rough results on the phone alone, because the vocals, drums and guitars blur together. With the song splitter connected, your laptop separates the parts first (Demucs), then writes down each one.</p>
+      <p>Built with Basic Pitch and TensorFlow.js (Apache 2.0), Tone.js MIDI (MIT) and, on the laptop, Demucs (MIT).</p>
       <p>On a computer, the letter row A W S E D F T G Y H U J K plays C4 to C5, and Space plays or pauses. A USB MIDI keyboard works in desktop Chrome where the browser allows it.</p>
     </details>
   </div>
@@ -199,7 +213,7 @@ const COL = { R: '#ff7a6b', L: '#3cc4b4', ok: '#7ee081', bad: '#ff4d6d', acc: '#
 const VIEW = 3.2; // song seconds visible above the line
 
 const st = {
-  song: null, name: '', level: 'easy', notes: [], mine: [], t: -2, dur: 10, playing: false, speed: 1,
+  song: null, name: '', level: 'easy', part: 'arr', notes: [], mine: [], t: -2, dur: 10, playing: false, speed: 1,
   mode: 'wait', hands: 'both', loopA: null, loopB: null, names: true, chords: true, muteMine: false,
   playIdx: 0, waitIdx: 0, waiting: null, hits: 0, misses: 0,
   held: new Map(), lastPress: new Map(), flash: new Map(), voices: new Map(), lo: 48, hi: 84, drag: null
@@ -351,7 +365,8 @@ function lib() { try { return JSON.parse(localStorage.getItem('pf-lib') || '[]')
 function saveLib(l) { try { localStorage.setItem('pf-lib', JSON.stringify(l)); return true; } catch (e) { return false; } }
 function slim(song) {
   const r = n => ({ p: n.p, s: +n.s.toFixed(3), d: +n.d.toFixed(3), v: +(n.v || .7).toFixed(2), h: n.h || undefined });
-  return { ...song, notes: song.notes.map(r), melodyNotes: song.melodyNotes ? song.melodyNotes.map(r) : undefined };
+  const parts = song.parts ? Object.fromEntries(Object.entries(song.parts).map(([k, v]) => [k, v.map(r)])) : undefined;
+  return { ...song, notes: song.notes.map(r), melodyNotes: song.melodyNotes ? song.melodyNotes.map(r) : undefined, parts };
 }
 function keepSong(name, song) {
   const l = lib().filter(x => x.name !== name);
@@ -366,7 +381,7 @@ function renderLib() {
   if (!l.length) { box.innerHTML = '<p>Songs you make here are kept on this phone.</p>'; return; }
   l.forEach((x, i) => {
     const row = document.createElement('div'); row.className = 'item';
-    const a = document.createElement('button'); a.textContent = x.name; a.onclick = () => { load(x.song, x.name); closeSheet(); };
+    const a = document.createElement('button'); a.textContent = x.name; a.onclick = () => { load(x.song, x.name); closeSheets(); };
     const del = document.createElement('button'); del.textContent = 'Remove'; del.setAttribute('aria-label', 'Remove ' + x.name);
     del.onclick = () => { const k = lib(); k.splice(i, 1); saveLib(k); renderLib(); };
     row.append(a, del); box.append(row);
@@ -543,23 +558,165 @@ async function stopRec(keep) {
 async function makeSong(input, nm) {
   $('#add').classList.add('busy');
   try {
-    const song = await transcribe(input, kindNow());
+    const kind = kindNow();
+    const song = kind === 'song' && spl.ok ? await splitSong(input, nm) : await transcribe(input, kind);
     load(song, nm); keepSong(nm, song);
+    if (song.parts) renderSplList();
     setTimeout(closeSheets, 900);
   } catch (err) { status(err.message || 'Something went wrong reading that recording.', null); }
   $('#add').classList.remove('busy');
 }
 
+// ---------- the song splitter (server/ on the laptop) ----------
+// It can be this page's own server, or an https address saved in settings (the app on GitHub Pages needs https).
+const spl = { base: null, ok: false };
+const SPLIT_MAX_S = 10 * 60;
+function splUrl(path) { return (spl.base || '') + path; }
+function splSay(msg) { $('#splStat').textContent = msg; }
+function splPaint() {
+  $('#splTag').textContent = spl.ok ? 'Connected' : 'Not connected';
+  $('#splTag').classList.toggle('on', spl.ok);
+  $('#songKind').textContent = spl.ok ? 'A full song (splits the parts)' : 'A full song (rough)';
+  $('#addIntro').textContent = spl.ok
+    ? 'Record it now or pick a file. Humming and solo piano are worked out on your phone; a full song goes to your laptop to be split into parts.'
+    : 'Record it now or pick a file. The notes are worked out right here on your phone; nothing is uploaded.';
+  $('#splSongs').hidden = !spl.ok;
+  hintPaint();
+}
+function hintPaint() {
+  const h = $('#splHint'), song = kindNow() === 'song';
+  h.hidden = !song;
+  h.textContent = spl.ok
+    ? 'Play the song out loud near the phone and tap Record, or Upload an MP3, a voice memo or a screen recording. Splitting a four-minute song takes the laptop a few minutes; you can keep the app open while it works.'
+    : 'To see each instrument and the vocal on their own, start the song splitter on your laptop and connect it under Songs > Song Splitter. Without it, a full song gives rough notes.';
+}
+function normBase(u) {
+  u = (u || '').trim(); if (!u) return null;
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  try { const x = new URL(u); return x.origin + '/'; } catch (e) { return undefined; }
+}
+async function splCheck(base, quiet) {
+  if (base && location.protocol === 'https:' && base.startsWith('http:')) {
+    if (!quiet) splSay('That address starts with http. The app needs the https address the splitter prints (it ends in trycloudflare.com).');
+    return false;
+  }
+  try {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
+    const r = await fetch((base || '') + 'api/health', { cache: 'no-store', signal: ctl.signal });
+    clearTimeout(to);
+    const j = r.ok ? await r.json() : null;
+    if (j && j.app === 'falling-keys-piano') return true;
+  } catch (e) {}
+  if (!quiet) splSay('Could not reach the splitter at that address. Is the laptop on, with the splitter window still open?');
+  return false;
+}
+async function splConnect(base, quiet) {
+  if (!quiet) splSay('Connecting…');
+  const ok = await splCheck(base, quiet);
+  if (ok) {
+    spl.base = base; spl.ok = true;
+    if (base) { try { localStorage.setItem('pf-splitter', base); } catch (e) {} }
+    splSay(base ? 'Connected to your laptop.' : 'Connected: this page comes from the splitter itself.');
+    renderSplList();
+  } else if (!quiet) { spl.ok = false; }
+  splPaint();
+  return ok;
+}
+async function splInit() {
+  const q = new URLSearchParams(location.search).get('splitter');
+  if (q) { history.replaceState(null, '', location.pathname); }
+  let saved = null; try { saved = localStorage.getItem('pf-splitter'); } catch (e) {}
+  const want = q ? normBase(q) : saved;
+  if (want) $('#splUrl').value = want;
+  splPaint();
+  if (want && await splConnect(want, !q)) { if (q) openSheet(); return; }
+  if (/^https?:$/.test(location.protocol) && !/github\.io$/.test(location.hostname)) await splConnect('', true);
+}
+async function renderSplList() {
+  if (!spl.ok) return;
+  const box = $('#splList');
+  try {
+    const l = await (await fetch(splUrl('api/songs'), { cache: 'no-store' })).json();
+    box.innerHTML = l.length ? '' : '<p>Songs you split are kept on the laptop too.</p>';
+    for (const x of l) {
+      const row = document.createElement('div'); row.className = 'item';
+      const a = document.createElement('button'); a.dataset.open = x.id;
+      a.textContent = x.name + (x.duration ? ` (${Math.floor(x.duration / 60)}:${String(Math.round(x.duration % 60)).padStart(2, '0')})` : '');
+      const del = document.createElement('button'); del.dataset.del = x.id; del.textContent = 'Remove'; del.setAttribute('aria-label', 'Remove ' + x.name + ' from the laptop');
+      row.append(a, del); box.append(row);
+    }
+  } catch (e) { box.innerHTML = '<p>Could not reach the laptop.</p>'; }
+}
+// 16-bit PCM WAV, so the splitter needs no audio decoders.
+function wavBytes(buf) {
+  const ch = buf.numberOfChannels, n = buf.length, sr = buf.sampleRate;
+  const out = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) out.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true); out.setUint32(24, sr, true);
+  out.setUint32(28, sr * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * ch * 2, true);
+  const data = Array.from({ length: ch }, (_, c) => buf.getChannelData(c));
+  let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const x = Math.max(-1, Math.min(1, data[c][i])); out.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true); o += 2; }
+  return out.buffer;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function splitSong(input, name) {
+  let buf = input;
+  if (!(input instanceof AudioBuffer)) { status('Reading your recording…', 0.01); buf = await decodeFile(input); }
+  const secs = Math.min(buf.duration, SPLIT_MAX_S);
+  if (secs < 3) throw new Error('That recording is too short. Record at least a few seconds of the song.');
+  // Stereo helps the splitter; long songs go as mono to keep the upload under 90 MB.
+  const ch = Math.min(buf.numberOfChannels, secs * 44100 * 4 < 90e6 ? 2 : 1);
+  const off = new OfflineAudioContext(ch, Math.ceil(secs * 44100), 44100);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start(0);
+  const wav = wavBytes(await off.startRendering());
+  status('Sending it to your laptop…', 0.03);
+  let r;
+  try { r = await fetch(splUrl('api/jobs?name=' + encodeURIComponent(name)), { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav }); }
+  catch (e) { throw new Error('Could not reach the song splitter. Is the laptop on? Check Songs > Song Splitter.'); }
+  if (!r.ok) { let m = 'The splitter turned that recording down.'; try { m = (await r.json()).detail || m; } catch (e) {} throw new Error(m); }
+  const { id } = await r.json();
+  let fails = 0;
+  for (;;) {
+    await sleep(1500);
+    let j;
+    try {
+      const q = await fetch(splUrl('api/jobs/' + id), { cache: 'no-store' });
+      if (q.status === 404) throw new Error('lost');
+      j = await q.json(); fails = 0;
+    } catch (e) {
+      if (e.message === 'lost') throw new Error('The splitter lost that song. Was it restarted?');
+      if (++fails > 40) throw new Error('Lost touch with the laptop. When it is back, the song will be under Songs on the Splitter.');
+      continue;
+    }
+    if (j.state === 'error') throw new Error(j.message);
+    status(`${j.state === 'queued' ? 'Waiting for the laptop' : (j.message || 'Working')}… ${Math.round(100 * (j.progress || 0))}%`, 0.05 + 0.95 * (j.progress || 0));
+    if (j.state === 'done') {
+      const song = Core.prepareStems(j.result);
+      const ps = Object.keys(song.parts).map(k => Core.PART_NAMES[k].toLowerCase());
+      if (!ps.length) throw new Error('The splitter could not hear clear notes in that recording. Try holding the phone closer to the speaker.');
+      status(`Done. Found ${ps.join(', ')} in ${song.key.name}. Pick a part at the top.`, null);
+      return song;
+    }
+  }
+}
+
 // ---------- loading and arranging ----------
 function load(song, name) {
-  st.song = song; st.name = name;
+  st.song = song; st.name = name; st.part = 'arr';
+  const sel = $('#part'), ps = song.parts ? Core.PART_ORDER.filter(k => song.parts[k] && song.parts[k].length) : [];
+  sel.hidden = !ps.length;
+  sel.innerHTML = ps.length ? '<option value="arr">Arrangement</option>' + ps.map(k => `<option value="${k}">${Core.PART_NAMES[k]}</option>`).join('') : '';
+  sel.value = 'arr';
   build(-2);
   st.playing = false; setPlayIcon();
   $('#title').firstChild.textContent = name;
 }
 function build(t) {
   const s = st.song; if (!s) return;
-  st.notes = Core.arrange(s, st.level).map((n, i) => ({ ...n, i, hit: false }));
+  const one = st.part !== 'arr' && s.parts && s.parts[st.part];
+  st.notes = (one ? Core.arrangePart(s, st.part, st.level) : Core.arrange(s, st.level)).map((n, i) => ({ ...n, i, hit: false }));
   st.dur = st.notes.length ? Math.max(...st.notes.map(n => n.s + n.d)) : 1;
   let lo = Math.min(...st.notes.map(n => n.p)), hi = Math.max(...st.notes.map(n => n.p));
   lo = Math.floor(lo / 12) * 12; hi = Math.ceil((hi + 1) / 12) * 12 - 1;
@@ -568,7 +725,8 @@ function build(t) {
   setMine();
   $('#scrub').max = st.dur.toFixed(2);
   const k = s.key ? s.key.name : '';
-  $('#meta').textContent = [k, s.beat ? s.beat.bpm + ' bpm' : '', { easy: 'Melody only', medium: 'Melody and bass', full: 'Full' }[st.level]].filter(Boolean).join(' · ');
+  const lvl = one ? (Core.PART_NAMES[st.part] + ' part, ' + st.level) : { easy: 'Melody only', medium: 'Melody and bass', full: 'Full' }[st.level];
+  $('#meta').textContent = [k, s.beat ? s.beat.bpm + ' bpm' : '', lvl].filter(Boolean).join(' · ');
   layout();
   seek(t == null ? st.t : Math.min(t, st.dur));
 }
@@ -808,6 +966,20 @@ function init() {
   addEventListener('click', () => { const ov = $('#startOv'); if (ov) ov.remove(); }, { capture: true });
   $('#testSnd').onclick = () => { unlock(); [60, 64, 67, 72].forEach((p, i) => setTimeout(() => tone(p, 0.8, 0.6), i * 120)); setTimeout(sndLabel, 300); };
   $('#recBtn').onclick = startRec;
+  $('#part').onchange = e => { st.part = e.target.value; build(); };
+  $('#kind').addEventListener('change', hintPaint);
+  $('#splGo').onclick = () => { const b = normBase($('#splUrl').value); if (b === undefined || b === null) { splSay('Paste the https address the splitter shows on the laptop.'); return; } splConnect(b); };
+  $('#splList').onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.del) { await fetch(splUrl('api/songs/' + b.dataset.del), { method: 'DELETE' }).catch(() => {}); renderSplList(); return; }
+    if (!b.dataset.open) return;
+    try {
+      const r = await fetch(splUrl('api/songs/' + b.dataset.open)); if (!r.ok) throw new Error('The laptop could not find that song.');
+      const res = await r.json(); const song = Core.prepareStems(res);
+      load(song, res.name); keepSong(res.name, song); closeSheets();
+    } catch (err) { splSay(err.message); }
+  };
+  splInit();
   $('#recStop').onclick = () => stopRec(true);
   $('#recCancel').onclick = () => stopRec(false);
   $('#audioIn').onchange = async e => {
