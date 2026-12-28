@@ -180,7 +180,8 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
       <p>Wait for me stops each note at the line until you press the right key. Speed slows everything down. Loop: tap once to mark the start, again to mark the end, and a third time to clear.</p>
       <p>Easy is the melody only. Medium adds one left-hand note per chord. Full is the whole piece for MIDI and solo piano, or melody plus a left-hand pattern for humming and full songs.</p>
       <p>No sound on an iPhone? Turn the volume up and tap Test sound. The page now plays even with the ringer switch on silent; if it still stays quiet, close and reopen the page.</p>
-      <p>Recordings are turned into notes with Spotify's open-source Basic Pitch model, running in this page. A hummed tune or solo piano works well. A full band mix gives rough results, because the vocals, drums and guitars blur together; splitting out the parts needs a server.</p>
+      <p>Humming and singing are followed note by note and auto-tuned: the page works out how sharp or flat you sang overall (and as you drift), moves you back in tune, snaps each note to the nearest key note, and ignores slides and vibrato.</p>
+      <p>Piano and full-song recordings are turned into notes with Spotify's open-source Basic Pitch model, running in this page. A hummed tune or solo piano works well. A full band mix gives rough results, because the vocals, drums and guitars blur together; splitting out the parts needs a server.</p>
       <p>Built with Basic Pitch and TensorFlow.js (Apache 2.0) and Tone.js MIDI (MIT).</p>
       <p>On a computer, the letter row A W S E D F T G Y H U J K plays C4 to C5, and Space plays or pauses. A USB MIDI keyboard works in desktop Chrome where the browser allows it.</p>
     </details>
@@ -188,6 +189,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
 </div>
 
 <script src="core.js"></script>
+<script src="voice.js"></script>
 <script src="midi.js"></script>
 <script>
 {
@@ -445,16 +447,32 @@ async function decodeFile(file) {
   try { return await new Promise((res, rej) => { const pr = ac.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); }); }
   catch (e) { return decodeByPlaying(file); }
 }
-async function transcribe(input, kind) {
-  status('Loading the listening model…', 0.02);
-  const mdl = await getModel();
-  let buf = input;
-  if (!(input instanceof AudioBuffer)) { status('Reading your recording…', 0.04); buf = await decodeFile(input); }
+async function monoAt(buf, sr) {
   const secs = Math.min(buf.duration, MAX_S);
   if (secs < 0.5) throw new Error('That recording is too short. Try at least a few seconds.');
-  const off = new OfflineAudioContext(1, Math.ceil(secs * 22050), 22050);
+  const off = new OfflineAudioContext(1, Math.ceil(secs * sr), sr);
   const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start(0);
-  const mono = (await off.startRendering()).getChannelData(0);
+  return (await off.startRendering()).getChannelData(0);
+}
+// Humming and singing: follow the voice's pitch and auto-tune it (voice.js). Faster and steadier than the piano model.
+async function transcribeVoice(buf) {
+  const x = await monoAt(buf, Voice.SR);
+  status('Following your voice…', 0.1);
+  await new Promise(r => setTimeout(r, 30));
+  const r = Voice.transcribe(x);
+  const song = Core.prepare(r.notes, 'hum');
+  if (!song.notes.length) throw new Error('I could not hear a clear tune in that recording. Try humming a bit louder, closer to the phone.');
+  const tune = Math.abs(r.cents) >= 10 ? ` Auto-tuned: you were ${Math.abs(r.cents)} cents ${r.cents > 0 ? 'sharp' : 'flat'}.` : ' Auto-tuned.';
+  status(`Found ${song.notes.length} notes in ${song.key.name}.${tune}${buf.duration > MAX_S ? ' (First 5 minutes only.)' : ''}`, null);
+  return song;
+}
+async function transcribe(input, kind) {
+  let buf = input;
+  if (!(input instanceof AudioBuffer)) { status('Reading your recording…', 0.04); buf = await decodeFile(input); }
+  if (kind === 'hum') return transcribeVoice(buf);
+  status('Loading the listening model…', 0.02);
+  const mdl = await getModel();
+  const mono = await monoAt(buf, 22050);
   const F = [], O = [];
   await mdl.evaluateModel(mono, (f, o) => { for (const r of f) F.push(r); for (const r of o) O.push(r); },
     p => status(`Writing down the notes… ${Math.round(p * 100)}%`, 0.08 + 0.9 * p));
